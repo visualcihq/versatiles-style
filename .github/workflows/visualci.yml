@@ -1,0 +1,43 @@
+name: VisualCI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  renders:
+    name: Style renders
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y optipng libopengl0 libegl1 libgles2 xvfb
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build-sprites
+      # The same tiles and glyphs on every run: the cache is filled once and then only read.
+      - uses: actions/cache@v4
+        with:
+          path: .tile-cache
+          key: visualci-tiles-v1
+      - name: Render the views
+        env:
+          VERSATILES_TILE_CACHE: ${{ github.workspace }}/.tile-cache
+          VISUALCI_OUT: ${{ github.workspace }}/visualci-images
+        run: xvfb-run -a npx tsx scripts/visualci-snapshots.ts
+      - uses: DocSpring/visualci/clients/github-action@v0.2.44
+        with:
+          token: ${{ secrets.VISUALCI_TOKEN }}
+          upload: visualci-images
